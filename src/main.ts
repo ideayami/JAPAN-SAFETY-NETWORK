@@ -1,0 +1,242 @@
+import './style.css';
+
+const app = document.querySelector<HTMLDivElement>('#app');
+if (!app) throw new Error('#app が見つかりません');
+
+const PREFECTURES = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
+
+const SOURCES = [
+  { name: '気象庁 防災情報', org: '気象庁', url: 'https://www.jma.go.jp/bosai/', note: '警報・注意報、地震・津波、台風などの公式発表。出典：気象庁ホームページ' },
+  { name: '重ねるハザードマップ', org: '国土交通省・国土地理院', url: 'https://disaportal.gsi.go.jp/hazardmapportal/hazardmap/index.html', note: '洪水・土砂災害・津波などの災害リスク情報。出典：ハザードマップポータルサイト' },
+  { name: '指定緊急避難場所・指定避難所データ', org: '国土地理院', url: 'https://hinanmap.gsi.go.jp/index.html', note: '市町村が指定した避難場所・避難所の公式データ。最新状況は各市町村に確認してください' },
+  { name: '内閣府 防災情報', org: '内閣府', url: 'https://www.bousai.go.jp/', note: '防災政策・災害対応の公式情報' },
+  { name: '消防庁', org: '総務省消防庁', url: 'https://www.fdma.go.jp/', note: '災害情報・避難情報の公式発表' },
+  { name: '災害用伝言ダイヤル（171）', org: 'NTT', url: 'https://www.ntt-east.co.jp/saigai/voice171/', note: '災害時の安否確認に使う公的な伝言サービス' },
+];
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+app.innerHTML = `
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="site-logo" href="#/">JAPAN SAFETY NETWORK</a>
+      <nav class="site-nav" aria-label="メインナビゲーション">
+        <a href="#/">トップ</a>
+        <a href="#/regions">地域別防災</a>
+        <a href="#/shelters">避難所検索</a>
+        <a href="#/hazard">ハザード情報</a>
+        <a href="#/disasters">災害情報</a>
+        <a href="#/checklist">チェックリスト</a>
+        <a href="#/stock">備蓄管理</a>
+        <a href="#/sources">情報源・取得状況</a>
+        <a href="#/about">安全原則</a>
+      </nav>
+    </div>
+  </header>
+  <main id="page-root" class="site-main"></main>
+  <footer class="site-footer">
+    <p>JAPAN SAFETY NETWORK — 全国防災・生活安全情報ネットワーク</p>
+    <p>本サイトは公的機関の避難指示・避難情報を代替しません。自治体・消防・警察などの公的な案内に従ってください。</p>
+    <p>開発・運用は完全無料です。</p>
+  </footer>`;
+const rootElement = app.querySelector<HTMLElement>('#page-root');
+if (!rootElement) throw new Error('#page-root が見つかりません');
+const root: HTMLElement = rootElement;
+
+function notice(): HTMLElement {
+  return el('p', 'lead', '避難の判断は自治体など公的機関の案内に従ってください。本サイトの情報は公式発表へのアクセスを支援する補助情報です。開設状況など確認できない情報は「未確認」と表示します。');
+}
+
+function renderHome(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '日本全国の防災・生活安全情報'), notice());
+  const grid = el('div', 'card-grid');
+  const cards: Array<[string, string, string]> = [
+    ['地域別防災', '47都道府県から地域の防災情報を確認', '#/regions'],
+    ['避難所検索', '指定緊急避難場所・指定避難所の公式データへ', '#/shelters'],
+    ['ハザード情報', '洪水・土砂災害・津波などのリスク確認', '#/hazard'],
+    ['災害情報', '気象庁など公的機関の公式発表', '#/disasters'],
+    ['行動チェックリスト', '災害に備えて確認すべき項目', '#/checklist'],
+    ['備蓄管理', '家庭の備蓄品と賞味期限を管理（このブラウザ内）', '#/stock'],
+  ];
+  for (const [title, text, href] of cards) {
+    const card = el('article', 'card');
+    const link = el('a', 'button secondary', '開く');
+    link.href = href;
+    card.append(el('h3', '', title), el('p', '', text), link);
+    grid.append(card);
+  }
+  page.append(grid);
+  root.replaceChildren(page);
+}
+
+function renderRegions(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '地域別防災ページ'), notice());
+  const search = el('input', 'input');
+  search.placeholder = '都道府県名で検索';
+  search.setAttribute('aria-label', '都道府県名で検索');
+  const list = el('div', 'card-grid');
+  const draw = () => {
+    list.replaceChildren();
+    for (const pref of PREFECTURES.filter((p) => p.includes(search.value.trim()))) {
+      const card = el('article', 'card');
+      const hazard = el('a', 'button secondary', 'ハザードマップ');
+      hazard.href = 'https://disaportal.gsi.go.jp/hazardmapportal/hazardmap/index.html';
+      hazard.target = '_blank'; hazard.rel = 'noopener noreferrer';
+      const shelter = el('a', 'button secondary', '避難所データ');
+      shelter.href = 'https://hinanmap.gsi.go.jp/index.html';
+      shelter.target = '_blank'; shelter.rel = 'noopener noreferrer';
+      card.append(el('h3', '', pref), el('p', '', '避難情報・開設状況：未確認（自治体の公式発表を確認してください）'), hazard, shelter);
+      list.append(card);
+    }
+    if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
+  };
+  search.addEventListener('input', draw);
+  draw();
+  page.append(search, list);
+  root.replaceChildren(page);
+}
+
+function sourceCards(filter?: string): HTMLElement {
+  const grid = el('div', 'card-grid');
+  for (const source of SOURCES.filter((s) => !filter || s.name.includes(filter))) {
+    const card = el('article', 'card');
+    const link = el('a', 'button secondary', '公式ページを開く');
+    link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    card.append(el('h3', '', source.name), el('p', '', `発表機関：${source.org}`), el('p', '', source.note), el('p', 'meta', '信頼区分：A（公的機関の公式発表）／取得状況：公式ページへのリンク（自動取得は未実装）'), link);
+    grid.append(card);
+  }
+  return grid;
+}
+
+function renderShelters(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '避難所検索'), notice(),
+    el('p', '', '指定緊急避難場所（災害から命を守るために緊急に避難する場所）と指定避難所（避難生活を送る施設）は区別されます。施設が登録されていることと、現在開設されていることは別です。開設状況：未確認（公式確認できる場合のみ表示します）。'),
+    sourceCards('避難'));
+  root.replaceChildren(page);
+}
+
+function renderHazard(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', 'ハザード情報'), notice(),
+    el('p', '', '洪水・土砂災害・津波・高潮・内水氾濫などの災害リスクは、公的ハザードマップで確認してください。危険区域の表示がないことは安全の証明ではありません。最新かつ詳細な情報は各市町村のハザードマップを確認してください。'),
+    sourceCards('ハザード'));
+  root.replaceChildren(page);
+}
+
+function renderDisasters(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '災害情報センター'), notice(),
+    el('p', '', '地震・津波・気象警報・台風・大雨などの情報は、公的機関の公式発表を確認してください。取得できていない情報は「未取得」とし、古い情報を最新情報として表示しません。'),
+    sourceCards());
+  root.replaceChildren(page);
+}
+
+function renderChecklist(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '災害時行動チェックリスト'), notice());
+  const key = 'japan-safety-network:checklist';
+  let checked: string[] = [];
+  try { checked = JSON.parse(localStorage.getItem(key) ?? '[]') as string[]; } catch { checked = []; }
+  const items = ['家族の連絡方法を確認', '避難場所・集合場所の確認', '非常持ち出し品の確認', '常備薬など必要品の確認', 'スマートフォンの充電', '公的情報源の確認', '備蓄品の賞味期限の確認', '家具の固定・落下防止の確認'];
+  const card = el('div', 'card');
+  for (const item of items) {
+    const label = el('label', 'row');
+    const box = el('input', '');
+    box.type = 'checkbox';
+    box.checked = checked.includes(item);
+    box.addEventListener('change', () => {
+      checked = box.checked ? [...checked, item] : checked.filter((x) => x !== item);
+      localStorage.setItem(key, JSON.stringify(checked));
+    });
+    label.append(box, el('span', '', item));
+    card.append(label);
+  }
+  page.append(card, el('p', 'meta', 'チェック状態はこのブラウザ内に保存されます。災害の種類によって行動は異なるため、公式の防災ガイドも確認してください。'));
+  root.replaceChildren(page);
+}
+
+interface StockItem { name: string; quantity: string; expiration: string }
+function renderStock(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '防災備蓄管理'), notice());
+  const key = 'japan-safety-network:stock';
+  let items: StockItem[] = [];
+  try { items = JSON.parse(localStorage.getItem(key) ?? '[]') as StockItem[]; } catch { items = []; }
+  const card = el('div', 'card');
+  const draw = () => {
+    card.replaceChildren();
+    if (!items.length) card.append(el('p', '', '備蓄品はまだ登録されていません。'));
+    for (const item of items) {
+      const row = el('div', 'row task-row');
+      const del = el('button', 'button secondary', '削除');
+      del.type = 'button';
+      del.addEventListener('click', () => {
+        if (!window.confirm(`「${item.name}」を削除しますか？`)) return;
+        items = items.filter((x) => x !== item);
+        localStorage.setItem(key, JSON.stringify(items));
+        draw();
+      });
+      row.append(el('span', '', `${item.name}／数量：${item.quantity || '未入力'}／賞味・使用期限：${item.expiration || '未入力'}`), del);
+      card.append(row);
+    }
+  };
+  draw();
+  const form = el('form', 'row');
+  const name = el('input', 'input'); name.required = true; name.placeholder = '備蓄品名（例：飲料水）';
+  const quantity = el('input', 'input'); quantity.placeholder = '数量（例：2L×6本）';
+  const expiration = el('input', 'input'); expiration.type = 'date'; expiration.setAttribute('aria-label', '賞味・使用期限');
+  const add = el('button', 'button secondary', '追加'); add.type = 'submit';
+  form.append(name, quantity, expiration, add);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    items.push({ name: name.value.trim(), quantity: quantity.value.trim(), expiration: expiration.value });
+    localStorage.setItem(key, JSON.stringify(items));
+    draw();
+    form.reset();
+  });
+  page.append(card, form, el('p', 'meta', '備蓄情報はこのブラウザ内に保存されます。必要量は家庭状況や公的な防災ガイドを参考にしてください。'));
+  root.replaceChildren(page);
+}
+
+function renderSources(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '情報源・データ取得状況'), notice(),
+    el('p', '', '情報源の優先順位：気象庁、国土交通省、内閣府・防災関連機関、消防庁、都道府県、市区町村、公共交通機関・道路管理者、ライフライン事業者。自動取得が未実装の情報源は公式ページへのリンクを表示し、取得済みとは表示しません。'),
+    sourceCards());
+  root.replaceChildren(page);
+}
+
+function renderAbout(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '安全原則・運用方針'),
+    el('p', 'lead', '公的情報を最優先し、AIが避難指示・開設状況・安全な避難経路などを生成することはありません。確認できない情報は「未確認」「情報なし」「更新待ち」と表示します。'),
+    el('p', '', 'すべての災害関連情報に情報源・発表日時・取得日時を表示する設計です。古い情報を最新情報のように表示しません。'),
+    el('p', '', '本システムは自治体や公的機関による避難指示・避難情報を代替しません。地図上で安全を保証する表現は使用しません。'),
+    el('p', '', '開発・運用は完全無料です。有料API・従量課金・自動チャージ・クレジットカード登録必須のサービスは採用しません。無料枠を超えた場合は処理を停止します。'));
+  root.replaceChildren(page);
+}
+
+function route(): void {
+  const hash = location.hash;
+  if (hash.startsWith('#/regions')) renderRegions();
+  else if (hash.startsWith('#/shelters')) renderShelters();
+  else if (hash.startsWith('#/hazard')) renderHazard();
+  else if (hash.startsWith('#/disasters')) renderDisasters();
+  else if (hash.startsWith('#/checklist')) renderChecklist();
+  else if (hash.startsWith('#/stock')) renderStock();
+  else if (hash.startsWith('#/sources')) renderSources();
+  else if (hash.startsWith('#/about')) renderAbout();
+  else renderHome();
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener('hashchange', route);
+route();
