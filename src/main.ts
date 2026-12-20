@@ -133,10 +133,48 @@ function renderHazard(): void {
 
 function renderDisasters(): void {
   const page = el('section', '');
+  const status = el('p', 'meta', '気象庁防災情報XMLフィードを取得中です…');
+  const list = el('div', 'card-grid');
   page.append(el('h1', '', '災害情報センター'), notice(),
-    el('p', '', '地震・津波・気象警報・台風・大雨などの情報は、公的機関の公式発表を確認してください。取得できていない情報は「未取得」とし、古い情報を最新情報として表示しません。'),
-    sourceCards());
+    el('p', '', '気象庁が発表した最新の防災情報（随時・地震火山）を表示します。警報の内容は編集せず、公式電文へのリンクを付けます。取得に失敗した場合は「未取得」と表示します。'),
+    status, list, sourceCards());
   root.replaceChildren(page);
+  const feeds: Array<[string, string]> = [
+    ['随時（警報・注意報など）', 'https://www.data.jma.go.jp/developer/xml/feed/extra.xml'],
+    ['地震・火山', 'https://www.data.jma.go.jp/developer/xml/feed/eqvol.xml'],
+  ];
+  void (async () => {
+    let shown = 0;
+    for (const [label, url] of feeds) {
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(String(response.status));
+        const xml = new DOMParser().parseFromString(await response.text(), 'text/xml');
+        const entries = Array.from(xml.getElementsByTagName('entry')).slice(0, 10);
+        for (const entry of entries) {
+          const title = entry.getElementsByTagName('title')[0]?.textContent ?? '（タイトル未取得）';
+          const updated = entry.getElementsByTagName('updated')[0]?.textContent ?? '未取得';
+          const link = entry.getElementsByTagName('link')[0]?.getAttribute('href') ?? '';
+          const card = el('article', 'card');
+          card.append(el('h3', '', title),
+            el('p', '', `分類：${label}／発表機関：気象庁`),
+            el('p', 'meta', `更新日時：${updated}／信頼区分：A（公的機関の公式発表）／出典：気象庁ホームページ`));
+          if (link) {
+            const a = el('a', 'button secondary', '公式電文を開く');
+            a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            card.append(a);
+          }
+          list.append(card);
+          shown += 1;
+        }
+      } catch {
+        const card = el('article', 'card');
+        card.append(el('h3', '', `${label}：未取得`), el('p', '', '情報の取得に失敗しました。気象庁の公式ページを確認してください。'));
+        list.append(card);
+      }
+    }
+    status.textContent = `取得日時：${new Date().toLocaleString('ja-JP')}／表示件数：${shown}件（各フィード最大10件）`;
+  })();
 }
 
 function renderChecklist(): void {
