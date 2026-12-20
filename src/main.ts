@@ -33,6 +33,8 @@ app.innerHTML = `
         <a href="#/disasters">災害情報</a>
         <a href="#/checklist">チェックリスト</a>
         <a href="#/stock">備蓄管理</a>
+        <a href="#/diagnosis">防災診断</a>
+        <a href="#/plan">避難計画</a>
         <a href="#/sources">情報源・取得状況</a>
         <a href="#/about">安全原則</a>
       </nav>
@@ -63,6 +65,8 @@ function renderHome(): void {
     ['災害情報', '気象庁など公的機関の公式発表', '#/disasters'],
     ['行動チェックリスト', '災害に備えて確認すべき項目', '#/checklist'],
     ['備蓄管理', '家庭の備蓄品と賞味期限を管理（このブラウザ内）', '#/stock'],
+    ['AI防災診断', '防災準備状況をチェック（一般的な助言）', '#/diagnosis'],
+    ['避難計画', '集合場所・連絡方法・持ち出し品を記録', '#/plan'],
   ];
   for (const [title, text, href] of cards) {
     const card = el('article', 'card');
@@ -222,7 +226,9 @@ function renderStock(): void {
         localStorage.setItem(key, JSON.stringify(items));
         draw();
       });
-      row.append(el('span', '', `${item.name}／数量：${item.quantity || '未入力'}／賞味・使用期限：${item.expiration || '未入力'}`), del);
+      const days = item.expiration ? Math.ceil((new Date(item.expiration).getTime() - Date.now()) / 86400000) : null;
+      const expiryNote = days === null ? '' : days < 0 ? '（期限切れ）' : days <= 30 ? `（期限まであと${days}日）` : '';
+      row.append(el('span', '', `${item.name}／数量：${item.quantity || '未入力'}／賞味・使用期限：${item.expiration || '未入力'}${expiryNote}`), del);
       card.append(row);
     }
   };
@@ -262,6 +268,82 @@ function renderAbout(): void {
   root.replaceChildren(page);
 }
 
+function renderDiagnosis(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', 'AI防災診断'), notice(),
+    el('p', '', '入力内容をもとに防災準備の不足を整理します。一般的な助言であり、公式な安全判断を代行しません。地域の災害リスクは公的ハザードマップで確認してください。'));
+  const form = el('form', 'form');
+  const fields: Array<[string, string[]]> = [
+    ['家族人数', ['1人', '2人', '3人', '4人以上']],
+    ['子どもの有無', ['なし', 'あり']],
+    ['高齢者の有無', ['なし', 'あり']],
+    ['ペットの有無', ['なし', 'あり']],
+    ['備蓄品の状況', ['十分にある', '少しある', 'ほとんどない']],
+    ['避難先の確認状況', ['確認済み', '未確認']],
+    ['防災用品の準備状況', ['準備済み', '一部のみ', '未準備']],
+  ];
+  const inputs = new Map<string, HTMLSelectElement>();
+  for (const [label, options] of fields) {
+    const select = el('select', 'input');
+    for (const option of options) { const opt = el('option', '', option); opt.value = option; select.append(opt); }
+    inputs.set(label, select);
+    const field = el('label', 'field');
+    field.append(el('span', '', label), select);
+    form.append(field);
+  }
+  const run = el('button', 'button', '診断する'); run.type = 'submit';
+  const result = el('div', 'card');
+  form.append(run);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const advice: string[] = [];
+    if (inputs.get('備蓄品の状況')?.value !== '十分にある') advice.push('飲料水・食料・生活用品の備蓄を増やし、備蓄管理で期限を記録してください。');
+    if (inputs.get('避難先の確認状況')?.value === '未確認') advice.push('避難先候補と集合場所を家族で確認し、避難計画に記録してください。');
+    if (inputs.get('防災用品の準備状況')?.value !== '準備済み') advice.push('非常持ち出し品、電池・電源、衛生用品を準備してください。');
+    if (inputs.get('子どもの有無')?.value === 'あり') advice.push('子ども向けの食料・衛生用品と、学校等との連絡方法を確認してください。');
+    if (inputs.get('高齢者の有無')?.value === 'あり') advice.push('常備薬と、移動支援の方法を事前に確認してください。');
+    if (inputs.get('ペットの有無')?.value === 'あり') advice.push('ペット同伴可否は施設の公式情報を確認し、ペット用品を持ち出しリストに入れてください。');
+    if (!advice.length) advice.push('基本的な準備が進んでいます。定期的に備蓄期限と避難計画を見直してください。');
+    result.replaceChildren(el('h3', '', '改善項目の提案'), ...advice.map((a) => el('p', '', `・${a}`)),
+      el('p', 'meta', '地域の公的ハザード情報はハザード情報ページから確認してください。'));
+  });
+  page.append(form, result);
+  root.replaceChildren(page);
+}
+
+function renderPlan(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '避難計画・防災訓練'), notice(),
+    el('p', '', '家族の集合場所・連絡方法・避難先候補・持ち出し品を記録します。避難経路は候補であり、安全を保証しません。このブラウザ内に保存されます。'));
+  const key = 'japan-safety-network:plan';
+  let plan: Record<string, string> = {};
+  try { plan = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, string>; } catch { plan = {}; }
+  const form = el('form', 'form');
+  const inputs = new Map<string, HTMLInputElement>();
+  for (const label of ['集合場所', '連絡方法', '避難先候補', '持ち出し品リスト', '防災訓練の記録']) {
+    const input = el('input', 'input');
+    input.value = plan[label] ?? '';
+    input.placeholder = label;
+    inputs.set(label, input);
+    const field = el('label', 'field');
+    field.append(el('span', '', label), input);
+    form.append(field);
+  }
+  const save = el('button', 'button', '保存する'); save.type = 'submit';
+  const message = el('p', 'meta', plan['更新日時'] ? `最終更新日時：${plan['更新日時']}` : '');
+  form.append(save, message);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const next: Record<string, string> = {};
+    for (const [label, input] of inputs) next[label] = input.value;
+    next['更新日時'] = new Date().toLocaleString('ja-JP');
+    localStorage.setItem(key, JSON.stringify(next));
+    message.textContent = `保存しました。最終更新日時：${next['更新日時']}`;
+  });
+  page.append(form);
+  root.replaceChildren(page);
+}
+
 function route(): void {
   const hash = location.hash;
   if (hash.startsWith('#/regions')) renderRegions();
@@ -270,6 +352,8 @@ function route(): void {
   else if (hash.startsWith('#/disasters')) renderDisasters();
   else if (hash.startsWith('#/checklist')) renderChecklist();
   else if (hash.startsWith('#/stock')) renderStock();
+  else if (hash.startsWith('#/diagnosis')) renderDiagnosis();
+  else if (hash.startsWith('#/plan')) renderPlan();
   else if (hash.startsWith('#/sources')) renderSources();
   else if (hash.startsWith('#/about')) renderAbout();
   else renderHome();
