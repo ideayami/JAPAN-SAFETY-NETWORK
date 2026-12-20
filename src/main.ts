@@ -435,9 +435,11 @@ async function renderData(): Promise<void> {
   page.append(el('h1', '', '実データ'), el('p', 'lead', '公式統計と公開データの実データを表示します。出典・取得日・利用条件を明記し、未取得の値は掲載しません。'));
   const statsBox = el('div', 'card');
   const facBox = el('div', 'card');
+  const amedasBox = el('div', 'card');
   statsBox.append(el('p', '', '公式統計を読み込んでいます…'));
   facBox.append(el('p', '', '施設データを読み込んでいます…'));
-  page.append(el('h2', '', '都道府県別 公式統計'), statsBox, el('h2', '', '施設・事業所データ（公開データ）'), facBox);
+  amedasBox.append(el('p', '', 'アメダス観測所データを読み込んでいます…'));
+  page.append(el('h2', '', '都道府県別 公式統計'), statsBox, el('h2', '', '地域気象観測所（アメダス）'), amedasBox, el('h2', '', '施設・事業所データ（公開データ）'), facBox);
   root.replaceChildren(page);
 
   try {
@@ -518,6 +520,41 @@ async function renderData(): Promise<void> {
       el('p','meta', data.note), catSel, search, count, list, src);
   } catch {
     facBox.replaceChildren(el('p','','施設データは未取得です。'));
+  }
+
+  try {
+    const res = await fetch('data/amedas.json');
+    if (!res.ok) throw new Error(String(res.status));
+    const data = (await res.json()) as { source: string; sourceUrl: string; license: string; retrievedAt: string; note: string; parts?: string[] };
+    const items: Array<{code:string;name:string;kana:string;lat:number;lon:number;alt:number|null}> = [];
+    for (const part of data.parts ?? []) {
+      const pr = await fetch(`data/${part}`);
+      const pj = (await pr.json()) as { items: typeof items };
+      items.push(...pj.items);
+    }
+    const search = el('input','input'); search.placeholder='観測所名・読み・番号で検索';
+    const list = el('div','card-grid');
+    const count = el('p','meta','');
+    const draw = () => {
+      const q = search.value.trim();
+      const hit = items.filter(i => !q || i.name.includes(q) || i.kana.includes(q) || i.code.includes(q));
+      count.textContent = `${hit.length.toLocaleString('ja-JP')}件が該当（全${items.length.toLocaleString('ja-JP')}件、先頭100件を表示）`;
+      list.replaceChildren(...hit.slice(0,100).map(i => {
+        const card = el('article','card');
+        card.append(el('h3','',i.name), el('p','',`読み：${i.kana}／観測所番号：${i.code}`),
+          el('p','meta',`位置：${i.lat.toFixed(5)}, ${i.lon.toFixed(5)}／標高：${i.alt === null ? 'データなし' : `${i.alt}m`}`));
+        return card;
+      }));
+      if (!hit.length) list.append(el('p','','該当する観測所がありません。'));
+    };
+    search.addEventListener('input', draw);
+    draw();
+    const src = el('a','button secondary','出典を開く'); src.href=data.sourceUrl; src.target='_blank'; src.rel='noopener noreferrer';
+    amedasBox.replaceChildren(
+      el('p','meta',`出典：${data.source}／取得日：${data.retrievedAt}／利用条件：${data.license}`),
+      el('p','meta', data.note), search, count, list, src);
+  } catch {
+    amedasBox.replaceChildren(el('p','','アメダス観測所データは未取得です。'));
   }
 }
 

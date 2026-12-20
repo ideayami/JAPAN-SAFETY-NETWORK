@@ -1,0 +1,1 @@
+{"source":"気象庁ホームページ（アメダス観測所一覧）を加工して作成","sourceUrl":"https://www.jma.go.jp/bosai/amedas/","license":"公共データ利用規約（第1.0版）（PDL1.0）に準拠","retrievedAt":"2026-12-20","note":"地域気象観測所（アメダス）の観測所番号・名称・位置・標高です。観測値や現在の気象状況は含まれません。最新の気象情報は気象庁の公式発表を確認してください。","parts":["amedas-1.json","amedas-2.json","amedas-3.json"],"total":1286}
