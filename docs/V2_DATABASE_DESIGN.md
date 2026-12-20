@@ -1,0 +1,4 @@
+# v2.0 データベース設計
+方針: MVPは静的＋ブラウザ内保存。共有DBは必要な機能（投稿・安否・訂正）から、無料枠内で段階導入。個人情報は最小限、保持期間と削除ルールを各テーブルに定める。
+追加候補テーブル: preparedness_assessments, stock_items, disaster_plans, evacuation_plans, disaster_drills, road_status, transport_disruptions, shelter_conditions, shelter_equipment, communication_spots, charging_spots, water_supply_points, relief_distribution_points, family_groups, family_members, safety_confirmations, community_posts, community_reports, pets, pet_facilities, support_programs, volunteer_centers, recovery_status, risk_simulations, accessibility_facilities, disaster_facilities, information_corrections, offline_saved_data, translation_records。
+共通カラム: id（主キー）, source_id, source_url, published_at, fetched_at, updated_at, status, trust_level（A公的/B事業者/C確認済み/D投稿/E未確認）。地域系は prefecture_code, municipality_code にインデックス。個人情報テーブル（family_*, safety_confirmations, pets, preparedness_assessments）は本人・許可メンバーのみ参照、退会・削除で消去。投稿系は承認状態を持ち、公開は承認済みのみ。
