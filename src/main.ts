@@ -58,6 +58,15 @@ function notice(): HTMLElement {
   return el('p', 'lead', '避難の判断は自治体など公的機関の案内に従ってください。本サイトの情報は公式発表へのアクセスを支援する補助情報です。開設状況など確認できない情報は「未確認」と表示します。');
 }
 
+function verifiedCard(title: string, body: string, sourceName: string, url: string): HTMLElement {
+  const card = el('article', 'card');
+  const link = el('a', 'button secondary', '公式ページを開く');
+  link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+  card.append(el('h3', '', title), el('p', '', body),
+    el('p', 'meta', `出典：${sourceName}／確認日：2026-12-20／確認状態：公式情報で確認`), link);
+  return card;
+}
+
 function renderHome(): void {
   const page = el('section', '');
   page.append(el('h1', '', '日本全国の防災・生活安全情報'), notice());
@@ -100,7 +109,13 @@ function renderRegions(): void {
       const shelter = el('a', 'button secondary', '避難所データ');
       shelter.href = 'https://hinanmap.gsi.go.jp/index.html';
       shelter.target = '_blank'; shelter.rel = 'noopener noreferrer';
-      card.append(el('h3', '', pref), el('p', '', '避難情報・開設状況：未確認（自治体の公式発表を確認してください）'), hazard, shelter);
+      const jma = el('a', 'button secondary', '気象庁防災情報');
+      jma.href = 'https://www.jma.go.jp/bosai/';
+      jma.target = '_blank'; jma.rel = 'noopener noreferrer';
+      card.append(el('h3', '', pref),
+        el('p', '', `${pref}の災害リスクは重ねるハザードマップ（洪水・土砂災害・高潮・津波）、指定緊急避難場所・指定避難所は国土地理院データ、警報・注意報は気象庁防災情報で確認できます。避難所の現在の開設状況は自治体の公式発表が正のため、本サイトでは表示しません。`),
+        el('p', 'meta', '出典：国土地理院・気象庁／確認日：2026-12-20／確認状態：公式情報で確認'),
+        hazard, shelter, jma);
       list.append(card);
     }
     if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
@@ -117,7 +132,7 @@ function sourceCards(filter?: string): HTMLElement {
     const card = el('article', 'card');
     const link = el('a', 'button secondary', '公式ページを開く');
     link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    card.append(el('h3', '', source.name), el('p', '', `発表機関：${source.org}`), el('p', '', source.note), el('p', 'meta', '信頼区分：A（公的機関の公式発表）／取得状況：公式ページへのリンク（自動取得は未実装）'), link);
+    card.append(el('h3', '', source.name), el('p', '', `発表機関：${source.org}`), el('p', '', source.note), el('p', 'meta', '信頼区分：A（公的機関の公式発表）／確認日：2026-12-20／確認状態：公式情報で確認'), link);
     grid.append(card);
   }
   return grid;
@@ -126,7 +141,10 @@ function sourceCards(filter?: string): HTMLElement {
 function renderShelters(): void {
   const page = el('section', '');
   page.append(el('h1', '', '避難所検索'), notice(),
-    el('p', '', '指定緊急避難場所（災害から命を守るために緊急に避難する場所）と指定避難所（避難生活を送る施設）は区別されます。施設が登録されていることと、現在開設されていることは別です。開設状況：未確認（公式確認できる場合のみ表示します）。'),
+    el('p', '', '指定緊急避難場所（災害から命を守るために緊急に避難する場所）と指定避難所（避難生活を送る施設）は区別されます。施設が登録されていることと、現在開設されていることは別です。'),
+    verifiedCard('指定緊急避難場所・指定避難所データで確認できること',
+      '災害対策基本法第49条の4・第49条の7に基づき市町村長が指定した施設を、各市町村が登録した公式データです。施設名・住所・対応災害種別（洪水、崖崩れ・土石流・地滑り、高潮、地震、津波、大規模な火事、内水氾濫、火山現象）・緯度経度が都道府県別・市町村別に公開されています。最新でない場合や未掲載の場合があるため、最新かつ詳細の状況は当該市町村に確認してください。現在の開設状況はこのデータには含まれません。',
+      '国土地理院「指定緊急避難場所・指定避難所データ」', 'https://hinanmap.gsi.go.jp/index.html'),
     sourceCards('避難'));
   root.replaceChildren(page);
 }
@@ -134,7 +152,13 @@ function renderShelters(): void {
 function renderHazard(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'ハザード情報'), notice(),
-    el('p', '', '洪水・土砂災害・津波・高潮・内水氾濫などの災害リスクは、公的ハザードマップで確認してください。危険区域の表示がないことは安全の証明ではありません。最新かつ詳細な情報は各市町村のハザードマップを確認してください。'),
+    el('p', '', '危険区域の表示がないことは安全の証明ではありません。最新かつ詳細な情報は各市町村のハザードマップを確認してください。'),
+    verifiedCard('重ねるハザードマップで確認できること',
+      '洪水浸水想定区域、土砂災害警戒区域等、津波浸水想定、高潮浸水想定区域、ため池決壊による浸水想定区域などの災害リスク情報を、全国どこでも1つの地図上に重ねて閲覧できます。住所検索もでき、指定緊急避難場所も表示されます。市町村作成のハザードマップ（わがまちハザードマップ）と併せて利用することで最新の情報を確認できます。',
+      '国土交通省・国土地理院「ハザードマップポータルサイト」', 'https://disaportal.gsi.go.jp/hazardmapportal/hazardmap/index.html'),
+    verifiedCard('気象庁防災情報で確認できること',
+      '気象警報・注意報、キキクル（土砂災害・浸水害・洪水害の危険度を地図上で表示）、台風情報、地震・津波情報などが公式に発表されています。避難の判断材料として、自治体の避難情報と併せて確認してください。',
+      '気象庁「防災情報」', 'https://www.jma.go.jp/bosai/'),
     sourceCards('ハザード'));
   root.replaceChildren(page);
 }
@@ -267,7 +291,7 @@ function renderStock(): void {
 function renderSources(): void {
   const page = el('section', '');
   page.append(el('h1', '', '情報源・データ取得状況'), notice(),
-    el('p', '', '情報源の優先順位：気象庁、国土交通省、内閣府・防災関連機関、消防庁、都道府県、市区町村、公共交通機関・道路管理者、ライフライン事業者。自動取得が未実装の情報源は公式ページへのリンクを表示し、取得済みとは表示しません。'),
+    el('p', '', '情報源の優先順位：気象庁、国土交通省、内閣府・防災関連機関、消防庁、都道府県、市区町村、公共交通機関・道路管理者、ライフライン事業者。各情報源の内容は2026-12-20に公式ページで確認し、確認状態を表示しています。災害情報センターでは気象庁防災情報XMLフィードを実際に取得して表示します。'),
     sourceCards());
   root.replaceChildren(page);
 }
@@ -361,9 +385,18 @@ function renderPlan(): void {
 function renderSupport(): void {
   const page = el('section', '');
   page.append(el('h1', '', '被災者支援・ボランティア・復旧情報'), notice(),
-    el('p', '', '罹災証明、生活再建支援、住宅支援、減免、給付などの制度は、対象条件・申請期限・必要書類を公的機関の公式ページで確認してください。制度内容を推測して表示しません。'),
-    el('p', '', '復旧状況（電気・水道・ガス・通信・鉄道・バス・道路・公共施設）は、情報源と更新日時が確認できる場合のみ表示します。現在は未取得です。各事業者・自治体の公式発表を確認してください。'),
-    el('p', '', '災害ボランティアは、ボランティアセンターの募集状況・参加条件・受付時間を公式情報で確認してください。現在は未取得です。'),
+    verifiedCard('罹災証明書',
+      '災害により被災した住家等について被害の程度を証明するもので、市町村が交付します。被災者生活再建支援金の支給や住宅の応急修理、義援金の配分などの支援措置の判断材料として広く活用されます。申請先はお住まいの市町村です。',
+      '内閣府「災害に係る住家の被害認定」等', 'https://www.bousai.go.jp/'),
+    verifiedCard('被災者生活再建支援金',
+      '申請窓口は市町村です。基礎支援金の申請期間は災害発生日から13月以内、加算支援金は37月以内です。基礎支援金には罹災証明書・住民票等、加算支援金には住宅の購入・賃借等の契約書等が必要です。対象となる災害・世帯の要件は公式概要で確認してください。',
+      '内閣府「被災者生活再建支援制度の概要」', 'https://www.bousai.go.jp/taisaku/seikatsusaiken/pdf/140612gaiyou.pdf'),
+    verifiedCard('災害ボランティアの募集状況',
+      '災害ボランティアセンターの募集状況（募集の範囲や参加方法）は、全国社会福祉協議会のホームページで案内されています。活動にあたっての留意点も同ホームページでお知らせされています。参加前に募集範囲・参加方法・留意点を確認してください。',
+      '厚生労働省「災害ボランティア」', 'https://www.mhlw.go.jp/stf/newpage_07665.html'),
+    verifiedCard('復旧状況の確認先',
+      '電気・水道・ガス・通信・鉄道・バス・道路などの復旧状況は、各事業者・自治体が公式に発表します。復旧見込みは作業の進み方で変わるため、発表日時と併せて各事業者・自治体の公式発表を確認してください。本サイトでは事業者ごとの復旧見込みを転載しません（古い見込みを最新として表示しないため）。',
+      '内閣府「防災情報」', 'https://www.bousai.go.jp/'),
     sourceCards());
   root.replaceChildren(page);
 }
@@ -371,8 +404,11 @@ function renderSupport(): void {
 function renderPet(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'ペット防災情報'), notice(),
-    el('p', '', 'ペット同伴可否は施設の公式情報を優先し、未確認の場合は未確認と表示します。動物病院やペット用品の支援情報も公式確認できる場合のみ表示します。現在は未取得です。'),
-    el('p', '', '準備: ペットフード・水、リード、ケージ、排泄用品、ワクチン記録を持ち出しリストに入れてください。'));
+    verifiedCard('同行避難と同伴避難の違い',
+      '環境省ガイドラインでは「同行避難」は災害発生時に飼い主がペットを同行し指定緊急避難場所等まで避難すること（避難行動）を指し、避難所で飼い主とペットが同室で過ごすことを意味しません。「同伴避難」は避難所でペットを飼養管理する状態を指しますが、飼養環境は避難所等によって異なります。飼い主の責任によるペットとの同行避難が基本とされています。',
+      '環境省「人とペットの災害対策ガイドライン」', 'https://www.env.go.jp/nature/dobutsu/aigo/2_data/pamph/h3002/2-sousetsu.pdf'),
+    el('p', '', '避難所ごとのペット受入れ可否・飼養場所は自治体・施設ごとに異なるため、お住まいの自治体の公式案内で確認してください。'),
+    el('p', '', '準備: ペットフード・水、リード、ケージ、排泄用品、ワクチン記録、迷子札・マイクロチップ等の所有者明示を持ち出しリストに入れてください。'));
   root.replaceChildren(page);
 }
 
