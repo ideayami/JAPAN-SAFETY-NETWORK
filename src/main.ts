@@ -35,6 +35,9 @@ app.innerHTML = `
         <a href="#/stock">備蓄管理</a>
         <a href="#/diagnosis">防災診断</a>
         <a href="#/plan">避難計画</a>
+        <a href="#/support">支援・復旧</a>
+        <a href="#/pet">ペット防災</a>
+        <a href="#/offline">オフライン</a>
         <a href="#/sources">情報源・取得状況</a>
         <a href="#/about">安全原則</a>
       </nav>
@@ -344,6 +347,37 @@ function renderPlan(): void {
   root.replaceChildren(page);
 }
 
+function renderSupport(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '被災者支援・ボランティア・復旧情報'), notice(),
+    el('p', '', '罹災証明、生活再建支援、住宅支援、減免、給付などの制度は、対象条件・申請期限・必要書類を公的機関の公式ページで確認してください。制度内容を推測して表示しません。'),
+    el('p', '', '復旧状況（電気・水道・ガス・通信・鉄道・バス・道路・公共施設）は、情報源と更新日時が確認できる場合のみ表示します。現在は未取得です。各事業者・自治体の公式発表を確認してください。'),
+    el('p', '', '災害ボランティアは、ボランティアセンターの募集状況・参加条件・受付時間を公式情報で確認してください。現在は未取得です。'),
+    sourceCards());
+  root.replaceChildren(page);
+}
+
+function renderPet(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', 'ペット防災情報'), notice(),
+    el('p', '', 'ペット同伴可否は施設の公式情報を優先し、未確認の場合は未確認と表示します。動物病院やペット用品の支援情報も公式確認できる場合のみ表示します。現在は未取得です。'),
+    el('p', '', '準備: ペットフード・水、リード、ケージ、排泄用品、ワクチン記録を持ち出しリストに入れてください。'));
+  root.replaceChildren(page);
+}
+
+function renderOffline(): void {
+  const page = el('section', '');
+  const savedAt = new Date().toLocaleString('ja-JP');
+  page.append(el('h1', '', '災害時オフラインモード'), notice(),
+    el('p', '', 'このページを開いた時点で、避難計画・チェックリスト・備蓄品はこのブラウザ内に保存されています。通信が利用できない場合でも、保存済みの情報を閲覧できます。'),
+    el('p', 'meta', `表示日時：${savedAt}／オフライン状態では最新の開設状況や災害情報を保証しません。古い情報であることに注意してください。共用端末では家族情報の保存に注意してください。`));
+  const planLink = el('a', 'button secondary', '避難計画を開く'); planLink.href = '#/plan';
+  const checkLink = el('a', 'button secondary', 'チェックリストを開く'); checkLink.href = '#/checklist';
+  const stockLink = el('a', 'button secondary', '備蓄管理を開く'); stockLink.href = '#/stock';
+  page.append(planLink, checkLink, stockLink);
+  root.replaceChildren(page);
+}
+
 function route(): void {
   const hash = location.hash;
   if (hash.startsWith('#/regions')) renderRegions();
@@ -354,6 +388,9 @@ function route(): void {
   else if (hash.startsWith('#/stock')) renderStock();
   else if (hash.startsWith('#/diagnosis')) renderDiagnosis();
   else if (hash.startsWith('#/plan')) renderPlan();
+  else if (hash.startsWith('#/support')) renderSupport();
+  else if (hash.startsWith('#/pet')) renderPet();
+  else if (hash.startsWith('#/offline')) renderOffline();
   else if (hash.startsWith('#/sources')) renderSources();
   else if (hash.startsWith('#/about')) renderAbout();
   else renderHome();
