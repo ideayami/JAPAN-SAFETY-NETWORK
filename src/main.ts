@@ -157,10 +157,20 @@ function renderDisasters(): void {
         const response = await fetch(url);
         if (!response.ok) throw new Error(String(response.status));
         const xml = new DOMParser().parseFromString(await response.text(), 'text/xml');
-        const entries = Array.from(xml.getElementsByTagName('entry')).slice(0, 10);
+        const seen = new Set<string>();
+        const entries = Array.from(xml.getElementsByTagName('entry')).filter((entry) => {
+          const key = `${entry.getElementsByTagName('title')[0]?.textContent ?? ''}|${entry.getElementsByTagName('updated')[0]?.textContent ?? ''}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }).slice(0, 10);
         for (const entry of entries) {
           const title = entry.getElementsByTagName('title')[0]?.textContent ?? '（タイトル未取得）';
-          const updated = entry.getElementsByTagName('updated')[0]?.textContent ?? '未取得';
+          const updatedRaw = entry.getElementsByTagName('updated')[0]?.textContent ?? '';
+          const updatedDate = updatedRaw ? new Date(updatedRaw) : null;
+          const updated = updatedDate && !Number.isNaN(updatedDate.getTime())
+            ? `${updatedDate.toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })}（日本時間）`
+            : '未取得';
           const link = entry.getElementsByTagName('link')[0]?.getAttribute('href') ?? '';
           const card = el('article', 'card');
           card.append(el('h3', '', title),
