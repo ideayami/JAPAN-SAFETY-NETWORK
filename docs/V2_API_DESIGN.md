@@ -1,0 +1,3 @@
+# v2.0 API設計
+候補: /api/preparedness, /api/stock, /api/disaster-plans, /api/disaster-drills, /api/road-status, /api/transport-disruptions, /api/shelter-conditions, /api/communication-spots, /api/charging-spots, /api/water-supply, /api/relief-distribution, /api/family-groups, /api/safety-confirmations, /api/community-posts, /api/community-reports, /api/pets, /api/pet-facilities, /api/support-programs, /api/volunteers, /api/recovery-status, /api/risk-simulations, /api/accessibility, /api/disaster-facilities, /api/information-corrections。
+共通: 入力検証、認証・権限（個人情報は本人・許可メンバーのみ）、レート制限、CORS限定、プレースホルダのみ、エラー時は未取得表示用に失敗を明示。公開情報と個人情報を分離。無料枠保護のためキャッシュし、大量読み取りを避ける。
