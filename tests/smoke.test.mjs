@@ -19,3 +19,36 @@ test('公式情報源リンクがある', () => {
 test('公開サイトにGit情報がない', () => {
   assert.doesNotMatch(main, /github/i);
 });
+
+test('災害情報センターに発表機関・概要・新着管理・検索がある', () => {
+  assert.match(main, /発表機関：/);
+  assert.match(main, /getElementsByTagName\('author'\)/);
+  assert.match(main, /getElementsByTagName\('content'\)/);
+  assert.match(main, /新着のみ表示/);
+  assert.match(main, /japan-safety-network:jma-seen/);
+  assert.match(main, /6時間以上前のもの/);
+  assert.match(main, /再取得する/);
+});
+
+test('アクセシビリティと備蓄サマリーがある', () => {
+  assert.match(main, /本文へスキップ/);
+  assert.match(main, /aria-current/);
+  assert.match(main, /期限まで30日以内/);
+  assert.match(main, /進捗：/);
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /min-height:44px/);
+  assert.match(css, /prefers-reduced-motion/);
+});
+
+test('実データの件数が分割ファイルの合計と一致する', () => {
+  for (const name of ['statistics', 'facilities', 'amedas']) {
+    const meta = JSON.parse(readFileSync(new URL(`../public/data/${name}.json`, import.meta.url), 'utf8'));
+    let sum = 0;
+    for (const part of meta.parts) {
+      const pj = JSON.parse(readFileSync(new URL(`../public/data/${part}`, import.meta.url), 'utf8'));
+      sum += (pj.rows ?? pj.items).length;
+    }
+    assert.equal(sum, meta.total, name);
+  }
+});

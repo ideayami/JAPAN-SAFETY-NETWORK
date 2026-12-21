@@ -22,6 +22,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
 }
 
 app.innerHTML = `
+  <a class="skip-link" href="#page-root">本文へスキップ</a>
   <header class="site-header">
     <div class="site-header-inner">
       <a class="site-logo" href="#/">JAPAN SAFETY NETWORK</a>
@@ -44,7 +45,7 @@ app.innerHTML = `
       </nav>
     </div>
   </header>
-  <main id="page-root" class="site-main"></main>
+  <main id="page-root" class="site-main" tabindex="-1"></main>
   <footer class="site-footer">
     <p>JAPAN SAFETY NETWORK — 全国防災・生活安全情報ネットワーク</p>
     <p>本サイトは公的機関の避難指示・避難情報を代替しません。自治体・消防・警察などの公的な案内に従ってください。</p>
@@ -53,6 +54,11 @@ app.innerHTML = `
 const rootElement = app.querySelector<HTMLElement>('#page-root');
 if (!rootElement) throw new Error('#page-root が見つかりません');
 const root: HTMLElement = rootElement;
+app.querySelector<HTMLAnchorElement>('.skip-link')?.addEventListener('click', (event) => {
+  event.preventDefault();
+  root.focus();
+  root.scrollIntoView();
+});
 
 function notice(): HTMLElement {
   return el('p', 'lead', '避難の判断は自治体など公的機関の案内に従ってください。本サイトの情報は公式発表へのアクセスを支援する補助情報です。開設状況など確認できない情報は「未確認」と表示します。');
@@ -163,60 +169,132 @@ function renderHazard(): void {
   root.replaceChildren(page);
 }
 
+interface JmaEntry { id: string; title: string; author: string; content: string; updated: Date | null; link: string; label: string }
+
+function ageLabel(date: Date | null): string {
+  if (!date) return '発表日時未取得';
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+  if (minutes < 1) return '1分未満前';
+  if (minutes < 60) return `${minutes}分前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}時間前`;
+  return `${Math.floor(hours / 24)}日前`;
+}
+
 function renderDisasters(): void {
   const page = el('section', '');
   const status = el('p', 'meta', '気象庁防災情報XMLフィードを取得中です…');
+  status.setAttribute('aria-live', 'polite');
   const list = el('div', 'card-grid');
+  const search = el('input', 'input');
+  search.placeholder = 'キーワード・発表機関で検索（例：長野、地震）';
+  search.setAttribute('aria-label', '災害情報をキーワード・発表機関で検索');
+  const labelSel = el('select', 'input');
+  labelSel.setAttribute('aria-label', '分類で絞り込み');
+  for (const option of ['すべての分類', '随時（警報・注意報など）', '地震・火山']) {
+    const opt = el('option', '', option);
+    opt.value = option === 'すべての分類' ? '' : option;
+    labelSel.append(opt);
+  }
+  const unreadLabel = el('label', 'row');
+  const unreadOnly = el('input', '');
+  unreadOnly.type = 'checkbox';
+  unreadLabel.append(unreadOnly, el('span', '', '新着のみ表示'));
+  const reload = el('button', 'button secondary', '再取得する');
+  reload.type = 'button';
+  const controls = el('div', 'row');
+  controls.append(search, labelSel, unreadLabel, reload);
   page.append(el('h1', '', '災害情報センター'), notice(),
-    el('p', '', '気象庁が発表した最新の防災情報（随時・地震火山）を表示します。警報の内容は編集せず、公式電文へのリンクを付けます。取得に失敗した場合は「未取得」と表示します。'),
-    status, list, sourceCards());
+    el('p', '', '気象庁が発表した最新の防災情報（随時・地震火山）を表示します。タイトル・概要は公式電文の記載を編集せずに表示し、公式電文へのリンクを付けます。前回表示時に無かった発表には「新着」と表示します（このブラウザ内に記録）。取得に失敗した場合は「未取得」と表示します。'),
+    controls, status, list, sourceCards());
   root.replaceChildren(page);
-  const feeds: Array<[string, string]> = [
-    ['随時（警報・注意報など）', 'https://www.data.jma.go.jp/developer/xml/feed/extra.xml'],
-    ['地震・火山', 'https://www.data.jma.go.jp/developer/xml/feed/eqvol.xml'],
-  ];
-  void (async () => {
-    let shown = 0;
+
+  const seenKey = 'japan-safety-network:jma-seen';
+  let previousSeen = new Set<string>();
+  try { previousSeen = new Set(JSON.parse(localStorage.getItem(seenKey) ?? '[]') as string[]); } catch { previousSeen = new Set(); }
+  const isFirstVisit = previousSeen.size === 0;
+  let entries: JmaEntry[] = [];
+  let feedNotes: string[] = [];
+  let fetchedAt = '';
+
+  const draw = () => {
+    const q = search.value.trim();
+    const shown = entries.filter((entry) =>
+      (!labelSel.value || entry.label === labelSel.value) &&
+      (!unreadOnly.checked || (!isFirstVisit && !previousSeen.has(entry.id))) &&
+      (!q || entry.title.includes(q) || entry.author.includes(q) || entry.content.includes(q)));
+    list.replaceChildren(...shown.map((entry) => {
+      const isNew = !isFirstVisit && !previousSeen.has(entry.id);
+      const card = el('article', 'card');
+      const updated = entry.updated
+        ? `${entry.updated.toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })}（日本時間・${ageLabel(entry.updated)}）`
+        : '未取得';
+      card.append(el('h3', '', `${isNew ? '【新着】' : ''}${entry.title}`),
+        el('p', '', `分類：${entry.label}／発表機関：${entry.author || '未取得'}`));
+      if (entry.content) card.append(el('p', '', entry.content));
+      card.append(el('p', 'meta', `更新日時：${updated}／信頼区分：A（公的機関の公式発表）／出典：気象庁ホームページ`));
+      if (entry.updated && Date.now() - entry.updated.getTime() > 6 * 3600000) {
+        card.append(el('p', 'meta', 'この発表は6時間以上前のものです。最新の状況は気象庁・自治体の公式発表を確認してください。'));
+      }
+      if (entry.link) {
+        const a = el('a', 'button secondary', '公式電文を開く');
+        a.href = entry.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        card.append(a);
+      }
+      return card;
+    }));
+    if (!shown.length && entries.length) list.append(el('p', '', '条件に合う発表がありません。検索条件を変えてください。'));
+    status.textContent = `取得日時：${fetchedAt || '未取得'}／表示件数：${shown.length}件（取得${entries.length}件、各フィード最大50件）${feedNotes.length ? `／${feedNotes.join('、')}` : ''}`;
+  };
+  search.addEventListener('input', draw);
+  labelSel.addEventListener('change', draw);
+  unreadOnly.addEventListener('change', draw);
+
+  const load = async () => {
+    status.textContent = '気象庁防災情報XMLフィードを取得中です…';
+    entries = [];
+    feedNotes = [];
+    const feeds: Array<[string, string]> = [
+      ['随時（警報・注意報など）', 'https://www.data.jma.go.jp/developer/xml/feed/extra.xml'],
+      ['地震・火山', 'https://www.data.jma.go.jp/developer/xml/feed/eqvol.xml'],
+    ];
     for (const [label, url] of feeds) {
       try {
         const response = await fetch(url);
         if (!response.ok) throw new Error(String(response.status));
         const xml = new DOMParser().parseFromString(await response.text(), 'text/xml');
         const seen = new Set<string>();
-        const entries = Array.from(xml.getElementsByTagName('entry')).filter((entry) => {
-          const key = `${entry.getElementsByTagName('title')[0]?.textContent ?? ''}|${entry.getElementsByTagName('updated')[0]?.textContent ?? ''}`;
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        }).slice(0, 10);
-        for (const entry of entries) {
-          const title = entry.getElementsByTagName('title')[0]?.textContent ?? '（タイトル未取得）';
+        let count = 0;
+        for (const entry of Array.from(xml.getElementsByTagName('entry'))) {
+          const title = entry.getElementsByTagName('title')[0]?.textContent?.trim() ?? '（タイトル未取得）';
+          const author = entry.getElementsByTagName('author')[0]?.getElementsByTagName('name')[0]?.textContent?.trim() ?? '';
+          const content = entry.getElementsByTagName('content')[0]?.textContent?.trim() ?? '';
           const updatedRaw = entry.getElementsByTagName('updated')[0]?.textContent ?? '';
           const updatedDate = updatedRaw ? new Date(updatedRaw) : null;
-          const updated = updatedDate && !Number.isNaN(updatedDate.getTime())
-            ? `${updatedDate.toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })}（日本時間）`
-            : '未取得';
           const link = entry.getElementsByTagName('link')[0]?.getAttribute('href') ?? '';
-          const card = el('article', 'card');
-          card.append(el('h3', '', title),
-            el('p', '', `分類：${label}／発表機関：気象庁`),
-            el('p', 'meta', `更新日時：${updated}／信頼区分：A（公的機関の公式発表）／出典：気象庁ホームページ`));
-          if (link) {
-            const a = el('a', 'button secondary', '公式電文を開く');
-            a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer';
-            card.append(a);
-          }
-          list.append(card);
-          shown += 1;
+          const id = entry.getElementsByTagName('id')[0]?.textContent?.trim() || `${title}|${updatedRaw}|${author}`;
+          if (seen.has(id)) continue;
+          seen.add(id);
+          entries.push({ id, title, author, content, link, label,
+            updated: updatedDate && !Number.isNaN(updatedDate.getTime()) ? updatedDate : null });
+          count += 1;
+          if (count >= 50) break;
         }
+        feedNotes.push(`${label}：${count}件取得`);
       } catch {
-        const card = el('article', 'card');
-        card.append(el('h3', '', `${label}：未取得`), el('p', '', '情報の取得に失敗しました。気象庁の公式ページを確認してください。'));
-        list.append(card);
+        feedNotes.push(`${label}：未取得（気象庁の公式ページを確認してください）`);
       }
     }
-    status.textContent = `取得日時：${new Date().toLocaleString('ja-JP')}／表示件数：${shown}件（各フィード最大10件）`;
-  })();
+    entries.sort((a, b) => (b.updated?.getTime() ?? 0) - (a.updated?.getTime() ?? 0));
+    fetchedAt = new Date().toLocaleString('ja-JP');
+    draw();
+    try {
+      const merged = [...new Set([...entries.map((e) => e.id), ...previousSeen])].slice(0, 500);
+      localStorage.setItem(seenKey, JSON.stringify(merged));
+    } catch { /* 保存できない環境では新着表示なしで続行 */ }
+  };
+  reload.addEventListener('click', () => { void load(); });
+  void load();
 }
 
 function renderChecklist(): void {
@@ -239,7 +317,11 @@ function renderChecklist(): void {
     label.append(box, el('span', '', item));
     card.append(label);
   }
-  page.append(card, el('p', 'meta', 'チェック状態はこのブラウザ内に保存されます。災害の種類によって行動は異なるため、公式の防災ガイドも確認してください。'));
+  const progress = el('p', 'meta', '');
+  const drawProgress = () => { progress.textContent = `進捗：${checked.length}／${items.length}項目を確認済み`; };
+  drawProgress();
+  card.addEventListener('change', drawProgress);
+  page.append(progress, card, el('p', 'meta', 'チェック状態はこのブラウザ内に保存されます。災害の種類によって行動は異なるため、公式の防災ガイドも確認してください。'));
   root.replaceChildren(page);
 }
 
@@ -253,7 +335,18 @@ function renderStock(): void {
   const card = el('div', 'card');
   const draw = () => {
     card.replaceChildren();
+    items.sort((a, b) => (a.expiration || '9999-12-31').localeCompare(b.expiration || '9999-12-31'));
     if (!items.length) card.append(el('p', '', '備蓄品はまだ登録されていません。'));
+    else {
+      const expired = items.filter((i) => i.expiration && Math.ceil((new Date(i.expiration).getTime() - Date.now()) / 86400000) < 0).length;
+      const soon = items.filter((i) => {
+        if (!i.expiration) return false;
+        const days = Math.ceil((new Date(i.expiration).getTime() - Date.now()) / 86400000);
+        return days >= 0 && days <= 30;
+      }).length;
+      const noExpiry = items.filter((i) => !i.expiration).length;
+      card.append(el('p', 'meta', `登録${items.length}件（期限の近い順）／期限切れ：${expired}件／期限まで30日以内：${soon}件／期限未入力：${noExpiry}件`));
+    }
     for (const item of items) {
       const row = el('div', 'row task-row');
       const del = el('button', 'button secondary', '削除');
@@ -470,7 +563,9 @@ async function renderData(): Promise<void> {
         tr.append(el('td','',String(idx+1)), el('td','',r[0]), el('td','',r[1]), el('td','',String(r[2])), el('td','',`${r[3].toLocaleString('ja-JP')} ${r[4]}`));
         table.append(tr);
       });
-      tableBox.replaceChildren(el('p','meta',`${rows.length}件を表示（全${statsRows.length.toLocaleString('ja-JP')}件）`), table);
+      const wrap = el('div', 'table-wrap');
+      wrap.append(table);
+      tableBox.replaceChildren(el('p','meta',`${rows.length}件を表示（全${statsRows.length.toLocaleString('ja-JP')}件）`), wrap);
     };
     indSel.addEventListener('change', () => { drawYears(); draw(); });
     yearSel.addEventListener('change', draw);
@@ -560,6 +655,10 @@ async function renderData(): Promise<void> {
 
 function route(): void {
   const hash = location.hash;
+  for (const link of Array.from(document.querySelectorAll<HTMLAnchorElement>('.site-nav a'))) {
+    if (link.getAttribute('href') === (hash || '#/')) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
   if (hash.startsWith('#/regions')) renderRegions();
   else if (hash.startsWith('#/shelters')) renderShelters();
   else if (hash.startsWith('#/hazard')) renderHazard();
