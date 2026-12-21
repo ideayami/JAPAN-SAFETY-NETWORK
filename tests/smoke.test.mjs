@@ -52,3 +52,13 @@ test('実データの件数が分割ファイルの合計と一致する', () =>
     assert.equal(sum, meta.total, name);
   }
 });
+
+test('災害情報センターに定時・その他フィードと統計CSV・前年差がある', () => {
+  assert.match(main, /feed\/regular\.xml/);
+  assert.match(main, /feed\/other\.xml/);
+  assert.match(main, /前年差/);
+  assert.match(main, /表示中をCSVで保存（出典付き）/);
+  const amedas = JSON.parse(readFileSync(new URL('../public/data/amedas.json', import.meta.url), 'utf8'));
+  assert.equal(amedas.retrievedAt, '2026-12-21');
+  assert.equal(amedas.total, 1286);
+});

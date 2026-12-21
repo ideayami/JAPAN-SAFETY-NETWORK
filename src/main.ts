@@ -191,7 +191,7 @@ function renderDisasters(): void {
   search.setAttribute('aria-label', '災害情報をキーワード・発表機関で検索');
   const labelSel = el('select', 'input');
   labelSel.setAttribute('aria-label', '分類で絞り込み');
-  for (const option of ['すべての分類', '随時（警報・注意報など）', '地震・火山']) {
+  for (const option of ['すべての分類', '随時（警報・注意報など）', '地震・火山', '定時（天気予報など）', 'その他（潮位情報など）']) {
     const opt = el('option', '', option);
     opt.value = option === 'すべての分類' ? '' : option;
     labelSel.append(opt);
@@ -205,7 +205,7 @@ function renderDisasters(): void {
   const controls = el('div', 'row');
   controls.append(search, labelSel, unreadLabel, reload);
   page.append(el('h1', '', '災害情報センター'), notice(),
-    el('p', '', '気象庁が発表した最新の防災情報（随時・地震火山）を表示します。タイトル・概要は公式電文の記載を編集せずに表示し、公式電文へのリンクを付けます。前回表示時に無かった発表には「新着」と表示します（このブラウザ内に記録）。取得に失敗した場合は「未取得」と表示します。'),
+    el('p', '', '気象庁が発表した最新の防災情報（随時・地震火山・定時・その他）を表示します。タイトル・概要は公式電文の記載を編集せずに表示し、公式電文へのリンクを付けます。前回表示時に無かった発表には「新着」と表示します（このブラウザ内に記録）。取得に失敗した場合は「未取得」と表示します。'),
     controls, status, list, sourceCards());
   root.replaceChildren(page);
 
@@ -257,6 +257,8 @@ function renderDisasters(): void {
     const feeds: Array<[string, string]> = [
       ['随時（警報・注意報など）', 'https://www.data.jma.go.jp/developer/xml/feed/extra.xml'],
       ['地震・火山', 'https://www.data.jma.go.jp/developer/xml/feed/eqvol.xml'],
+      ['定時（天気予報など）', 'https://www.data.jma.go.jp/developer/xml/feed/regular.xml'],
+      ['その他（潮位情報など）', 'https://www.data.jma.go.jp/developer/xml/feed/other.xml'],
     ];
     for (const [label, url] of feeds) {
       try {
@@ -556,11 +558,13 @@ async function renderData(): Promise<void> {
         .sort((a,b)=>b[3]-a[3]);
       const table = el('table', 'data-table');
       const head = el('tr','');
-      for (const h of ['順位','都道府県','指標','年','値']) head.append(el('th','',h));
+      for (const h of ['順位','都道府県','指標','年','値','前年差']) head.append(el('th','',h));
       table.append(head);
       rows.forEach((r, idx) => {
         const tr = el('tr','');
-        tr.append(el('td','',String(idx+1)), el('td','',r[0]), el('td','',r[1]), el('td','',String(r[2])), el('td','',`${r[3].toLocaleString('ja-JP')} ${r[4]}`));
+        const prev = statsRows.find(x => x[0] === r[0] && x[1] === r[1] && x[2] === r[2] - 1);
+        const diff = prev ? `${r[3] - prev[3] >= 0 ? '+' : ''}${(r[3] - prev[3]).toLocaleString('ja-JP')} ${r[4]}` : 'データなし';
+        tr.append(el('td','',String(idx+1)), el('td','',r[0]), el('td','',r[1]), el('td','',String(r[2])), el('td','',`${r[3].toLocaleString('ja-JP')} ${r[4]}`), el('td','',diff));
         table.append(tr);
       });
       const wrap = el('div', 'table-wrap');
@@ -571,10 +575,19 @@ async function renderData(): Promise<void> {
     yearSel.addEventListener('change', draw);
     search.addEventListener('input', draw);
     drawYears(); draw();
+    const csvBtn = el('button','button secondary','表示中をCSVで保存（出典付き）'); csvBtn.type='button';
+    csvBtn.addEventListener('click', () => {
+      const q = search.value.trim();
+      const rows = statsRows.filter(r => r[1] === indSel.value && r[2] === Number(yearSel.value) && (!q || r[0].includes(q))).sort((a,b)=>b[3]-a[3]);
+      const lines = [`# 出典：${data.source}（${data.sourceUrl}）／取得日：${data.retrievedAt}／利用条件：${data.license}`, '都道府県,指標,年,値,単位,前年差'];
+      for (const r of rows) { const prev = statsRows.find(x => x[0] === r[0] && x[1] === r[1] && x[2] === r[2] - 1); lines.push([r[0],r[1],r[2],r[3],r[4],prev ? r[3]-prev[3] : ''].join(',')); }
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv' });
+      const a = el('a',''); a.href = URL.createObjectURL(blob); a.download = 'safety-statistics.csv'; a.click(); URL.revokeObjectURL(a.href);
+    });
     const src = el('a','button secondary','出典を開く'); src.href = data.sourceUrl; src.target='_blank'; src.rel='noopener noreferrer';
     statsBox.replaceChildren(
       el('p','meta',`出典：${data.source}／取得日：${data.retrievedAt}／利用条件：${data.license}`),
-      el('p','meta', data.note), indSel, yearSel, search, tableBox, src);
+      el('p','meta', data.note), indSel, yearSel, search, csvBtn, tableBox, src);
   } catch {
     statsBox.replaceChildren(el('p','','公式統計データは未取得です。'));
   }
