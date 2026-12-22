@@ -73,3 +73,15 @@ test('家族安否確認・チェックリスト拡充・バックアップが�
   assert.match(main, /バックアップを書き出す（JSON）/);
   assert.match(main, /#\/family/);
 });
+
+test('備蓄分類・編集・CSV、印刷、都道府県絞り込みがある', () => {
+  assert.match(main, /STOCK_CATEGORIES/);
+  assert.match(main, /備蓄一覧をCSVで保存/);
+  assert.match(main, /変更を保存/);
+  assert.match(main, /チェックリストを印刷する/);
+  assert.match(main, /避難計画を印刷する/);
+  assert.match(main, /すべての都道府県/);
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /@media print/);
+  assert.match(css, /stock-expired/);
+});
