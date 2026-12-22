@@ -91,6 +91,11 @@ function renderHome(): void {
     ['避難計画', '集合場所・連絡方法・持ち出し品を記録', '#/plan'],
     ['家族安否確認', '災害用伝言ダイヤル171・web171の公式手順', '#/family'],
     ['オフライン・バックアップ', '保存済み情報の確認と書き出し・読み込み', '#/offline'],
+    ['支援・復旧', '罹災証明・支援金・ボランティア・復旧情報の公式確認先', '#/support'],
+    ['ペット防災', '同行避難と同伴避難の違いと準備', '#/pet'],
+    ['実データ', '公式統計・アメダス観測所・施設データ（出典付き）', '#/data'],
+    ['情報源・取得状況', '公的情報源と確認状態の一覧', '#/sources'],
+    ['安全原則', '未確認表示と公的情報優先の運用方針', '#/about'],
   ];
   for (const [title, text, href] of cards) {
     const card = el('article', 'card');
@@ -201,6 +206,10 @@ function renderDisasters(): void {
     opt.value = option === 'すべての分類' ? '' : option;
     labelSel.append(opt);
   }
+  const prefSel = el('select', 'input');
+  prefSel.setAttribute('aria-label', '都道府県で絞り込み');
+  const allPref = el('option', '', 'すべての都道府県'); allPref.value = ''; prefSel.append(allPref);
+  for (const pref of PREFECTURES) { const opt = el('option', '', pref); opt.value = pref; prefSel.append(opt); }
   const unreadLabel = el('label', 'row');
   const unreadOnly = el('input', '');
   unreadOnly.type = 'checkbox';
@@ -208,7 +217,7 @@ function renderDisasters(): void {
   const reload = el('button', 'button secondary', '再取得する');
   reload.type = 'button';
   const controls = el('div', 'row');
-  controls.append(search, labelSel, unreadLabel, reload);
+  controls.append(search, labelSel, prefSel, unreadLabel, reload);
   page.append(el('h1', '', '災害情報センター'), notice(),
     el('p', '', '気象庁が発表した最新の防災情報（随時・地震火山・定時・その他）を表示します。タイトル・概要は公式電文の記載を編集せずに表示し、公式電文へのリンクを付けます。前回表示時に無かった発表には「新着」と表示します（このブラウザ内に記録）。取得に失敗した場合は「未取得」と表示します。'),
     controls, status, list, sourceCards());
@@ -224,7 +233,9 @@ function renderDisasters(): void {
 
   const draw = () => {
     const q = search.value.trim();
+    const prefShort = prefSel.value.replace(/(都|道|府|県)$/, '');
     const shown = entries.filter((entry) =>
+      (!prefSel.value || entry.title.includes(prefSel.value) || entry.title.includes(prefShort) || entry.author.includes(prefShort) || entry.content.includes(prefSel.value) || entry.content.includes(prefShort)) &&
       (!labelSel.value || entry.label === labelSel.value) &&
       (!unreadOnly.checked || (!isFirstVisit && !previousSeen.has(entry.id))) &&
       (!q || entry.title.includes(q) || entry.author.includes(q) || entry.content.includes(q)));
@@ -253,6 +264,7 @@ function renderDisasters(): void {
   };
   search.addEventListener('input', draw);
   labelSel.addEventListener('change', draw);
+  prefSel.addEventListener('change', draw);
   unreadOnly.addEventListener('change', draw);
 
   const load = async () => {
@@ -350,18 +362,58 @@ function renderChecklist(): void {
     localStorage.setItem(key, JSON.stringify(checked));
     renderChecklist();
   });
-  page.append(progress, card, reset, el('p', 'meta', 'チェック状態はこのブラウザ内に保存されます。災害の種類によって行動は異なるため、公式の防災ガイドも確認してください。'));
+  const printBtn = el('button', 'button secondary', 'チェックリストを印刷する');
+  printBtn.type = 'button';
+  printBtn.addEventListener('click', () => window.print());
+  page.append(progress, card, reset, printBtn, el('p', 'meta', 'チェック状態はこのブラウザ内に保存されます。災害の種類によって行動は異なるため、公式の防災ガイドも確認してください。'));
   root.replaceChildren(page);
 }
 
-interface StockItem { name: string; quantity: string; expiration: string }
+interface StockItem { name: string; quantity: string; expiration: string; category?: string }
+const STOCK_CATEGORIES = ['水・食料', '衛生・トイレ', '電源・照明', '医薬品・ケア', 'その他'];
 function renderStock(): void {
   const page = el('section', '');
   page.append(el('h1', '', '防災備蓄管理'), notice());
   const key = 'japan-safety-network:stock';
   let items: StockItem[] = [];
   try { items = JSON.parse(localStorage.getItem(key) ?? '[]') as StockItem[]; } catch { items = []; }
+  const save = () => localStorage.setItem(key, JSON.stringify(items));
   const card = el('div', 'card');
+  const filterRow = el('div', 'row');
+  const catFilter = el('select', 'input');
+  catFilter.setAttribute('aria-label', '分類で絞り込み');
+  const allOpt = el('option', '', 'すべての分類'); allOpt.value = ''; catFilter.append(allOpt);
+  for (const c of STOCK_CATEGORIES) { const o = el('option', '', c); o.value = c; catFilter.append(o); }
+  const stockSearch = el('input', 'input');
+  stockSearch.placeholder = '備蓄品名で検索';
+  stockSearch.setAttribute('aria-label', '備蓄品名で検索');
+  const csvBtn = el('button', 'button secondary', '備蓄一覧をCSVで保存');
+  csvBtn.type = 'button';
+  csvBtn.addEventListener('click', () => {
+    const esc = (v: string) => `"${v.replaceAll('"', '""')}"`;
+    const lines = ['備蓄品名,分類,数量,賞味・使用期限'];
+    for (const i of items) lines.push([i.name, i.category || 'その他', i.quantity, i.expiration].map(esc).join(','));
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv' });
+    const a = el('a', ''); a.href = URL.createObjectURL(blob); a.download = 'safety-stock.csv'; a.click(); URL.revokeObjectURL(a.href);
+  });
+  filterRow.append(catFilter, stockSearch, csvBtn);
+
+  const form = el('form', 'row');
+  const name = el('input', 'input'); name.required = true; name.placeholder = '備蓄品名（例：飲料水）';
+  name.setAttribute('aria-label', '備蓄品名');
+  const category = el('select', 'input');
+  category.setAttribute('aria-label', '分類');
+  for (const c of STOCK_CATEGORIES) { const o = el('option', '', c); o.value = c; category.append(o); }
+  const quantity = el('input', 'input'); quantity.placeholder = '数量（例：2L×6本）';
+  quantity.setAttribute('aria-label', '数量');
+  const expiration = el('input', 'input'); expiration.type = 'date'; expiration.setAttribute('aria-label', '賞味・使用期限');
+  const add = el('button', 'button secondary', '追加'); add.type = 'submit';
+  const cancelEdit = el('button', 'button secondary', '編集をやめる'); cancelEdit.type = 'button'; cancelEdit.hidden = true;
+  form.append(name, category, quantity, expiration, add, cancelEdit);
+  let editing: StockItem | null = null;
+  const endEdit = () => { editing = null; add.textContent = '追加'; cancelEdit.hidden = true; form.reset(); };
+  cancelEdit.addEventListener('click', endEdit);
+
   const draw = () => {
     card.replaceChildren();
     items.sort((a, b) => (a.expiration || '9999-12-31').localeCompare(b.expiration || '9999-12-31'));
@@ -374,39 +426,54 @@ function renderStock(): void {
         return days >= 0 && days <= 30;
       }).length;
       const noExpiry = items.filter((i) => !i.expiration).length;
-      card.append(el('p', 'meta', `登録${items.length}件（期限の近い順）／期限切れ：${expired}件／期限まで30日以内：${soon}件／期限未入力：${noExpiry}件`));
+      const byCat = STOCK_CATEGORIES.map((c) => `${c}：${items.filter((i) => (i.category || 'その他') === c).length}件`).join('／');
+      card.append(el('p', 'meta', `登録${items.length}件（期限の近い順）／期限切れ：${expired}件／期限まで30日以内：${soon}件／期限未入力：${noExpiry}件`),
+        el('p', 'meta', `分類別：${byCat}`));
     }
-    for (const item of items) {
+    const q = stockSearch.value.trim();
+    const shown = items.filter((i) => (!catFilter.value || (i.category || 'その他') === catFilter.value) && (!q || i.name.includes(q)));
+    if (items.length && !shown.length) card.append(el('p', '', '条件に合う備蓄品がありません。'));
+    for (const item of shown) {
       const row = el('div', 'row task-row');
+      const edit = el('button', 'button secondary', '編集');
+      edit.type = 'button';
+      edit.addEventListener('click', () => {
+        editing = item;
+        name.value = item.name; category.value = item.category || 'その他';
+        quantity.value = item.quantity; expiration.value = item.expiration;
+        add.textContent = '変更を保存'; cancelEdit.hidden = false; name.focus();
+      });
       const del = el('button', 'button secondary', '削除');
       del.type = 'button';
       del.addEventListener('click', () => {
         if (!window.confirm(`「${item.name}」を削除しますか？`)) return;
+        if (editing === item) endEdit();
         items = items.filter((x) => x !== item);
-        localStorage.setItem(key, JSON.stringify(items));
+        save();
         draw();
       });
       const days = item.expiration ? Math.ceil((new Date(item.expiration).getTime() - Date.now()) / 86400000) : null;
       const expiryNote = days === null ? '' : days < 0 ? '（期限切れ）' : days <= 30 ? `（期限まであと${days}日）` : '';
-      row.append(el('span', '', `${item.name}／数量：${item.quantity || '未入力'}／賞味・使用期限：${item.expiration || '未入力'}${expiryNote}`), del);
+      const label = el('span', days !== null && days < 0 ? 'stock-expired' : '',
+        `${item.name}／分類：${item.category || 'その他'}／数量：${item.quantity || '未入力'}／賞味・使用期限：${item.expiration || '未入力'}${expiryNote}`);
+      row.append(label, edit, del);
       card.append(row);
     }
   };
+  catFilter.addEventListener('change', draw);
+  stockSearch.addEventListener('input', draw);
   draw();
-  const form = el('form', 'row');
-  const name = el('input', 'input'); name.required = true; name.placeholder = '備蓄品名（例：飲料水）';
-  const quantity = el('input', 'input'); quantity.placeholder = '数量（例：2L×6本）';
-  const expiration = el('input', 'input'); expiration.type = 'date'; expiration.setAttribute('aria-label', '賞味・使用期限');
-  const add = el('button', 'button secondary', '追加'); add.type = 'submit';
-  form.append(name, quantity, expiration, add);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    items.push({ name: name.value.trim(), quantity: quantity.value.trim(), expiration: expiration.value });
-    localStorage.setItem(key, JSON.stringify(items));
+    const value: StockItem = { name: name.value.trim(), category: category.value, quantity: quantity.value.trim(), expiration: expiration.value };
+    if (!value.name) return;
+    if (editing) Object.assign(editing, value);
+    else items.push(value);
+    save();
+    endEdit();
     draw();
-    form.reset();
   });
-  page.append(card, form, el('p', 'meta', '備蓄情報はこのブラウザ内に保存されます。必要量は家庭状況や公的な防災ガイドを参考にしてください。'));
+  page.append(filterRow, card, form, el('p', 'meta', '備蓄情報はこのブラウザ内に保存されます。必要量は家庭状況や公的な防災ガイドを参考にしてください。CSVには家庭の備蓄情報が含まれるため、安全な場所に保管してください。'));
   root.replaceChildren(page);
 }
 
@@ -500,7 +567,10 @@ function renderPlan(): void {
     localStorage.setItem(key, JSON.stringify(next));
     message.textContent = `保存しました。最終更新日時：${next['更新日時']}`;
   });
-  page.append(form);
+  const printBtn = el('button', 'button secondary', '避難計画を印刷する');
+  printBtn.type = 'button';
+  printBtn.addEventListener('click', () => window.print());
+  page.append(form, printBtn, el('p', 'meta', '印刷した避難計画は、通信が使えない場合の備えとして家族で共有できる場所に保管してください。個人情報が含まれる場合は保管場所に注意してください。'));
   root.replaceChildren(page);
 }
 
