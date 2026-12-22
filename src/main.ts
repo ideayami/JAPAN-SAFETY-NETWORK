@@ -12,6 +12,8 @@ const SOURCES = [
   { name: '内閣府 防災情報', org: '内閣府', url: 'https://www.bousai.go.jp/', note: '防災政策・災害対応の公式情報' },
   { name: '消防庁', org: '総務省消防庁', url: 'https://www.fdma.go.jp/', note: '災害情報・避難情報の公式発表' },
   { name: '災害用伝言ダイヤル（171）', org: 'NTT', url: 'https://www.ntt-east.co.jp/saigai/voice171/', note: '災害時の安否確認に使う公的な伝言サービス' },
+  { name: '災害用伝言サービス', org: '総務省', url: 'https://www.soumu.go.jp/menu_seisaku/ictseisaku/net_anzen/hijyo/dengon.html', note: '災害用伝言ダイヤル（171）・災害用伝言板・災害用伝言板（web171）の公式説明' },
+  { name: '災害用伝言板（web171）', org: 'NTT東日本・NTT西日本', url: 'https://www.web171.jp/', note: 'パソコン・スマートフォンから電話番号宛に安否情報（文字）を登録・確認できる公式サービス' },
 ];
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -36,6 +38,7 @@ app.innerHTML = `
         <a href="#/stock">備蓄管理</a>
         <a href="#/diagnosis">防災診断</a>
         <a href="#/plan">避難計画</a>
+        <a href="#/family">家族安否確認</a>
         <a href="#/support">支援・復旧</a>
         <a href="#/pet">ペット防災</a>
         <a href="#/offline">オフライン</a>
@@ -64,12 +67,12 @@ function notice(): HTMLElement {
   return el('p', 'lead', '避難の判断は自治体など公的機関の案内に従ってください。本サイトの情報は公式発表へのアクセスを支援する補助情報です。開設状況など確認できない情報は「未確認」と表示します。');
 }
 
-function verifiedCard(title: string, body: string, sourceName: string, url: string): HTMLElement {
+function verifiedCard(title: string, body: string, sourceName: string, url: string, confirmedDate = '2026-12-20'): HTMLElement {
   const card = el('article', 'card');
   const link = el('a', 'button secondary', '公式ページを開く');
   link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
   card.append(el('h3', '', title), el('p', '', body),
-    el('p', 'meta', `出典：${sourceName}／確認日：2026-12-20／確認状態：公式情報で確認`), link);
+    el('p', 'meta', `出典：${sourceName}／確認日：${confirmedDate}／確認状態：公式情報で確認`), link);
   return card;
 }
 
@@ -86,6 +89,8 @@ function renderHome(): void {
     ['備蓄管理', '家庭の備蓄品と賞味期限を管理（このブラウザ内）', '#/stock'],
     ['AI防災診断', '防災準備状況をチェック（一般的な助言）', '#/diagnosis'],
     ['避難計画', '集合場所・連絡方法・持ち出し品を記録', '#/plan'],
+    ['家族安否確認', '災害用伝言ダイヤル171・web171の公式手順', '#/family'],
+    ['オフライン・バックアップ', '保存済み情報の確認と書き出し・読み込み', '#/offline'],
   ];
   for (const [title, text, href] of cards) {
     const card = el('article', 'card');
@@ -305,25 +310,47 @@ function renderChecklist(): void {
   const key = 'japan-safety-network:checklist';
   let checked: string[] = [];
   try { checked = JSON.parse(localStorage.getItem(key) ?? '[]') as string[]; } catch { checked = []; }
-  const items = ['家族の連絡方法を確認', '避難場所・集合場所の確認', '非常持ち出し品の確認', '常備薬など必要品の確認', 'スマートフォンの充電', '公的情報源の確認', '備蓄品の賞味期限の確認', '家具の固定・落下防止の確認'];
-  const card = el('div', 'card');
-  for (const item of items) {
-    const label = el('label', 'row');
-    const box = el('input', '');
-    box.type = 'checkbox';
-    box.checked = checked.includes(item);
-    box.addEventListener('change', () => {
-      checked = box.checked ? [...checked, item] : checked.filter((x) => x !== item);
-      localStorage.setItem(key, JSON.stringify(checked));
-    });
-    label.append(box, el('span', '', item));
-    card.append(label);
-  }
+  const groups: Array<[string, string[]]> = [
+    ['家族・連絡', ['家族の連絡方法を確認', '171・web171の使い方を家族で確認', '携帯電話の災害用伝言板の開き方を確認', '家族の服薬・通院情報をメモ']],
+    ['避難・集合', ['避難場所・集合場所の確認', '集合場所までの道を実際に確認（通行可否は災害時に公式情報を確認）', '公的情報源の確認']],
+    ['持ち出し・備蓄', ['非常持ち出し品の確認', '常備薬など必要品の確認', '水・食料を家族人数分×3日分以上用意', 'トイレ用品・衛生用品の備蓄', '備蓄品の賞味期限の確認', '現金・身分証のコピーを用意']],
+    ['住まい・電源', ['家具の固定・落下防止の確認', 'スマートフォンの充電', 'モバイルバッテリーの充電', '懐中電灯・電池の確認']],
+  ];
+  const items = groups.flatMap(([, list]) => list);
   const progress = el('p', 'meta', '');
-  const drawProgress = () => { progress.textContent = `進捗：${checked.length}／${items.length}項目を確認済み`; };
+  progress.setAttribute('aria-live', 'polite');
+  const drawProgress = () => {
+    const done = items.filter((item) => checked.includes(item)).length;
+    const pct = items.length ? Math.round((done / items.length) * 100) : 0;
+    progress.textContent = `進捗：${done}／${items.length}項目を確認済み（${pct}%）`;
+  };
+  const card = el('div', 'card');
+  for (const [groupName, list] of groups) {
+    card.append(el('h2', '', groupName));
+    for (const item of list) {
+      const label = el('label', 'row');
+      const box = el('input', '');
+      box.type = 'checkbox';
+      box.checked = checked.includes(item);
+      box.addEventListener('change', () => {
+        checked = box.checked ? [...checked, item] : checked.filter((x) => x !== item);
+        localStorage.setItem(key, JSON.stringify(checked));
+        drawProgress();
+      });
+      label.append(box, el('span', '', item));
+      card.append(label);
+    }
+  }
   drawProgress();
-  card.addEventListener('change', drawProgress);
-  page.append(progress, card, el('p', 'meta', 'チェック状態はこのブラウザ内に保存されます。災害の種類によって行動は異なるため、公式の防災ガイドも確認してください。'));
+  const reset = el('button', 'button secondary', 'チェックをすべて外す');
+  reset.type = 'button';
+  reset.addEventListener('click', () => {
+    if (!window.confirm('チェックリストの確認済みをすべて外しますか？')) return;
+    checked = [];
+    localStorage.setItem(key, JSON.stringify(checked));
+    renderChecklist();
+  });
+  page.append(progress, card, reset, el('p', 'meta', 'チェック状態はこのブラウザ内に保存されます。災害の種類によって行動は異なるため、公式の防災ガイドも確認してください。'));
   root.replaceChildren(page);
 }
 
@@ -507,16 +534,92 @@ function renderPet(): void {
   root.replaceChildren(page);
 }
 
+function renderFamily(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '家族安否確認'), notice(),
+    el('p', 'lead', '安否情報そのものは本サイトでは収集・保存・公開しません。公的な災害用伝言サービス（171・web171・携帯電話各社の災害用伝言板）を使ってください。提供の開始や提供条件は、テレビ・ラジオ・インターネット等で告知されます。'),
+    verifiedCard('災害用伝言ダイヤル（171）の手順',
+      '171をダイヤルし、ガイダンスに従って録音は「1」、再生は「2」をダイヤルします（暗証番号を付けることもできます）。次に連絡をとりたい方の電話番号を、市外局番からダイヤルして伝言を録音・再生します。1伝言は30秒以内で、伝言の録音・再生は被災地の方の電話番号宛に行う必要があります。',
+      '総務省「災害用伝言サービス」', 'https://www.soumu.go.jp/menu_seisaku/ictseisaku/net_anzen/hijyo/dengon.html', '2026-12-22'),
+    verifiedCard('災害用伝言板（web171）の手順',
+      'パソコン・スマートフォン等から https://www.web171.jp/ にアクセスし、連絡をとりたい方の固定電話番号や携帯電話番号を入力して、安否情報（文字、1伝言あたり全角100文字まで）を登録・確認できます。事前に設定することで閲覧者を限定でき、利用者登録をすると登録内容をメールまたは電話（人工音声）で自動通知できます。利用料は無料です（インターネット接続費用等は別途）。171と連携し、相互に確認できます。',
+      '総務省「災害用伝言サービス」', 'https://www.web171.jp/', '2026-12-22'),
+    verifiedCard('体験利用日と事前の決めごと',
+      '体験利用日は毎月1日・15日、正月三が日（1月1日〜3日）、防災とボランティア週間（1月15日〜21日）、防災週間（8月30日〜9月5日）です。家族で、どの電話番号宛に伝言を残すか、集合場所、連絡が取れない場合の行動を事前に決め、体験利用日に使い方を確認してください。決めた内容は避難計画（このブラウザ内）に記録できます。',
+      '総務省「災害用伝言サービス」', 'https://www.soumu.go.jp/menu_seisaku/ictseisaku/net_anzen/hijyo/dengon.html', '2026-12-22'));
+  const planLink = el('a', 'button secondary', '避難計画を開く'); planLink.href = '#/plan';
+  const checkLink = el('a', 'button secondary', 'チェックリストを開く'); checkLink.href = '#/checklist';
+  page.append(planLink, checkLink, sourceCards('伝言'));
+  root.replaceChildren(page);
+}
+
+const BACKUP_KEYS = ['japan-safety-network:checklist', 'japan-safety-network:stock', 'japan-safety-network:plan'] as const;
+
 function renderOffline(): void {
   const page = el('section', '');
   const savedAt = new Date().toLocaleString('ja-JP');
   page.append(el('h1', '', '災害時オフラインモード'), notice(),
     el('p', '', 'このページを開いた時点で、避難計画・チェックリスト・備蓄品はこのブラウザ内に保存されています。通信が利用できない場合でも、保存済みの情報を閲覧できます。'),
     el('p', 'meta', `表示日時：${savedAt}／オフライン状態では最新の開設状況や災害情報を保証しません。古い情報であることに注意してください。共用端末では家族情報の保存に注意してください。`));
+  const summary = el('div', 'card');
+  const drawSummary = () => {
+    let checklistCount = 0;
+    let stockCount = 0;
+    let planUpdated = '未保存';
+    try { checklistCount = (JSON.parse(localStorage.getItem(BACKUP_KEYS[0]) ?? '[]') as string[]).length; } catch { checklistCount = 0; }
+    try { stockCount = (JSON.parse(localStorage.getItem(BACKUP_KEYS[1]) ?? '[]') as unknown[]).length; } catch { stockCount = 0; }
+    try { planUpdated = (JSON.parse(localStorage.getItem(BACKUP_KEYS[2]) ?? '{}') as Record<string, string>)['更新日時'] ?? '未保存'; } catch { planUpdated = '未保存'; }
+    summary.replaceChildren(el('h2', '', '保存済み情報'),
+      el('p', '', `チェックリスト確認済み：${checklistCount}項目／備蓄品：${stockCount}件／避難計画の最終更新日時：${planUpdated}`));
+  };
+  drawSummary();
+  const message = el('p', 'meta', '');
+  message.setAttribute('aria-live', 'polite');
+  const exportBtn = el('button', 'button secondary', 'バックアップを書き出す（JSON）');
+  exportBtn.type = 'button';
+  exportBtn.addEventListener('click', () => {
+    const data: Record<string, unknown> = {};
+    for (const key of BACKUP_KEYS) {
+      try { data[key] = JSON.parse(localStorage.getItem(key) ?? 'null') as unknown; } catch { data[key] = null; }
+    }
+    const payload = { format: 'japan-safety-network-backup-v1', exportedAt: new Date().toISOString(), data };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = el('a', '');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'japan-safety-network-backup.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    message.textContent = 'バックアップを書き出しました。家族情報が含まれる場合があるため、安全な場所に保管してください。本サイトへ送信はされません。';
+  });
+  const importLabel = el('label', 'field');
+  const importInput = el('input', 'input');
+  importInput.type = 'file';
+  importInput.accept = 'application/json,.json';
+  importLabel.append(el('span', '', 'バックアップを読み込む（現在の保存内容を置き換えます）'), importInput);
+  importInput.addEventListener('change', () => {
+    const file = importInput.files?.[0];
+    if (!file) return;
+    void file.text().then((text) => {
+      try {
+        const payload = JSON.parse(text) as { format?: string; data?: Record<string, unknown> };
+        if (payload.format !== 'japan-safety-network-backup-v1' || !payload.data) throw new Error('format');
+        if (!window.confirm('現在のチェックリスト・備蓄品・避難計画を、バックアップの内容で置き換えますか？')) return;
+        for (const key of BACKUP_KEYS) {
+          if (key in payload.data) localStorage.setItem(key, JSON.stringify(payload.data[key]));
+        }
+        drawSummary();
+        message.textContent = 'バックアップを読み込みました。';
+      } catch {
+        message.textContent = '読み込みできませんでした。このサイトのバックアップJSONを選んでください。';
+      } finally {
+        importInput.value = '';
+      }
+    });
+  });
   const planLink = el('a', 'button secondary', '避難計画を開く'); planLink.href = '#/plan';
   const checkLink = el('a', 'button secondary', 'チェックリストを開く'); checkLink.href = '#/checklist';
   const stockLink = el('a', 'button secondary', '備蓄管理を開く'); stockLink.href = '#/stock';
-  page.append(planLink, checkLink, stockLink);
+  page.append(summary, exportBtn, importLabel, message, planLink, checkLink, stockLink);
   root.replaceChildren(page);
 }
 
@@ -680,6 +783,7 @@ function route(): void {
   else if (hash.startsWith('#/stock')) renderStock();
   else if (hash.startsWith('#/diagnosis')) renderDiagnosis();
   else if (hash.startsWith('#/plan')) renderPlan();
+  else if (hash.startsWith('#/family')) renderFamily();
   else if (hash.startsWith('#/support')) renderSupport();
   else if (hash.startsWith('#/pet')) renderPet();
   else if (hash.startsWith('#/offline')) renderOffline();

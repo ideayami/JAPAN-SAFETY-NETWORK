@@ -62,3 +62,14 @@ test('災害情報センターに定時・その他フィードと統計CSV・�
   assert.equal(amedas.retrievedAt, '2026-12-21');
   assert.equal(amedas.total, 1286);
 });
+
+test('家族安否確認・チェックリスト拡充・バックアップがある', () => {
+  assert.match(main, /家族安否確認/);
+  assert.match(main, /web171\.jp/);
+  assert.match(main, /安否情報そのものは本サイトでは収集・保存・公開しません/);
+  assert.match(main, /体験利用日は毎月1日・15日/);
+  assert.match(main, /チェックをすべて外す/);
+  assert.match(main, /japan-safety-network-backup-v1/);
+  assert.match(main, /バックアップを書き出す（JSON）/);
+  assert.match(main, /#\/family/);
+});
